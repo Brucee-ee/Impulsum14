@@ -867,12 +867,20 @@ internal sealed class WebServer
                 else
                 {
                     Market.Watched.TryRemove(tid, out _);
-                    _log.LogInformation("[Market] WATCH trade {0} removed from transfer targets", tid);
+                    long esc = Market.EscrowHeld(tid);
+                    bool hadOffer = Market.AcceptedOffers.TryRemove(tid, out _);
+                    Market.RemoveMyBid(tid);
+                    if (esc > 0)
+                    {
+                        FutProfileStore.Mutate(p => p.Coins += esc);
+                        Market.ChangeHeld(-esc);
+                    }
+                        _log.LogInformation("[Market] WATCH trade {0} removed from transfer targets{1}", tid,
+                                            esc > 0 ? $" ({esc} escrowed coins returned)" : hadOffer ? " (pending offer cleared)" : "");
                 }
             }
             return ("application/json; charset=utf-8", "{}");
         }
-
         if (path.Contains("/watchlist") && req.HttpMethod == "GET")
         {
             int wlOffset = int.TryParse(req.QueryString["offset"], out int wof) ? wof : 0;
